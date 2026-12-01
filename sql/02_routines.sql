@@ -98,12 +98,12 @@ CREATE TRIGGER trg_session_immutable BEFORE UPDATE ON timetable_sessions FOR EAC
 BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Saved session headers are immutable. Generate a new draft.'; END$$
 CREATE TRIGGER trg_entry_delete BEFORE DELETE ON timetable_periods FOR EACH ROW
 BEGIN
- IF EXISTS(SELECT 1 FROM timetable_sessions s JOIN timetable_runs tr USING(run_id) WHERE s.session_id=OLD.session_id AND tr.status<>'DRAFT') THEN
+ IF EXISTS(SELECT 1 FROM timetable_sessions s JOIN timetable_runs tr USING(run_id) WHERE s.session_id=OLD.session_id AND tr.status<>'DRAFT' AND tr.run_id<>COALESCE(@campus_delete_run,0)) THEN
  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Published and archived entries are retained for audit.'; END IF;
 END$$
 CREATE TRIGGER trg_session_delete BEFORE DELETE ON timetable_sessions FOR EACH ROW
 BEGIN
- IF EXISTS(SELECT 1 FROM timetable_runs WHERE run_id=OLD.run_id AND status<>'DRAFT') THEN
+ IF EXISTS(SELECT 1 FROM timetable_runs WHERE run_id=OLD.run_id AND status<>'DRAFT' AND run_id<>COALESCE(@campus_delete_run,0)) THEN
  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Published and archived sessions are retained for audit.'; END IF;
 END$$
 CREATE TRIGGER trg_run_transition BEFORE UPDATE ON timetable_runs FOR EACH ROW

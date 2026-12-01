@@ -35,6 +35,51 @@ def test_live_savepoint_experiment_leaves_no_rows(client):
     assert response.status_code==200 and b'No experiment rows remain' in response.data
     assert query('SELECT COUNT(*) n FROM departments')[0]['n']==before
 
+def test_division_create_and_update_unpublished_cohort(client):
+    data={'csrf':'test-csrf','division_name':'REVIEW-A','department_id':'1','academic_year':'2027-28','semester':'3','student_count':'40'}
+    assert client.post('/academic/divisions',data=data).status_code==302
+    rid=query("SELECT division_id FROM divisions WHERE division_name='REVIEW-A'")[0]['division_id']
+    data.update(id=str(rid),student_count='45')
+    assert client.post('/academic/divisions',data=data).status_code==302
+    assert query('SELECT student_count FROM divisions WHERE division_id=%s',(rid,))[0]['student_count']==45
+
+def test_admin_deletes_published_timetable_and_keeps_catalog(client):
+    from warehouse import load_mart
+    run=generate(1,'2026-27',3,1)[0]
+    with transaction() as cn:call(cn,'sp_publish_run',(run,1))
+    load_mart()
+    counts={t:query('SELECT COUNT(*) n FROM '+t)[0]['n'] for t in ['divisions','faculty','courses','course_offerings']}
+    response=client.post(f'/timetable/{run}/delete',data={'csrf':'test-csrf'},follow_redirects=True)
+    assert b'Timetable deleted.' in response.data
+    for table in ['timetable_runs','timetable_sessions','timetable_periods','approval_history','dw_teaching_fact']:
+        assert query('SELECT COUNT(*) n FROM '+table)[0]['n']==0
+    for table,n in counts.items():assert query('SELECT COUNT(*) n FROM '+table)[0]['n']==n
+    assert client.post('/academic/divisions',data={'csrf':'test-csrf','division_name':'SY-NEW','department_id':1,'academic_year':'2026-27','semester':3,'student_count':40}).status_code==302
+
+def test_non_admin_cannot_delete_timetable(client):
+    run=generate(1,'2026-27',3,1)[0]
+    with transaction() as cn:
+        uid=execute(cn,"INSERT INTO users(username,password_hash,role) VALUES('viewer','unused','STUDENT')")
+    with client.session_transaction() as s:s['uid']=uid
+    response=client.post(f'/timetable/{run}/delete',data={'csrf':'test-csrf'},follow_redirects=True)
+    assert b'active administrator is required' in response.data
+    assert query('SELECT run_id FROM timetable_runs WHERE run_id=%s',(run,))
+
+def test_division_rejection_preserves_form_and_explains_error(client):
+    run=generate(1,'2026-27',3,1)[0]
+    with transaction() as cn:call(cn,'sp_publish_run',(run,1))
+    data={'csrf':'test-csrf','division_name':'REVIEW-B','department_id':'1','academic_year':'2026-27','semester':'3','student_count':'42'}
+    response=client.post('/academic/divisions',data=data)
+    assert response.status_code==200
+    assert b'Changes were not saved.' in response.data and b'frozen academic edition' in response.data
+    assert b'value="REVIEW-B"' in response.data
+    assert not query("SELECT division_id FROM divisions WHERE division_name='REVIEW-B'")
+    data.update(id='1',division_name='SE-A',student_count='61')
+    response=client.post('/academic/divisions?edit=1',data=data)
+    assert b'Changes were not saved.' in response.data and b'value="61"' in response.data
+    assert b'Edit division.' in response.data
+    assert query('SELECT student_count FROM divisions WHERE division_id=1')[0]['student_count']==60
+
 def test_publish_route_calls_procedure_and_audit(client):
     run=generate(1,'2026-27',3,1)[0]
     response=client.post(f'/timetable/{run}/publish',data={'csrf':'test-csrf'},follow_redirects=True)

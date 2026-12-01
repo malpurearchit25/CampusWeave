@@ -97,3 +97,7 @@ To rebuild the PDF, install development requirements and run `scripts/build_repo
 This is a local academic project, not an internet-hosted campus service. Fixed one-hour periods, six teaching days and one teacher per offering are modeled. The solver seeks feasibility within a bounded search; it does not claim global optimality. Hadoop/HDFS, CAP and distributed recovery examples are explicitly labeled teaching models; no Hadoop or distributed database cluster is claimed. MongoDB's legacy MapReduce is demonstrated for syllabus compatibility, alongside its aggregation pipeline.
 
 The project supplies evidence for every rubric. Viva performance and the institution's assessment remain part of the final marks.
+
+## Timetable deletion and expanded review data
+
+Administrators can explicitly delete any timetable after confirmation. Academic catalog data is kept; the selected schedule, audit records and warehouse facts are removed together. See [deletion and catalog setup](docs/TIMETABLE_DELETION.md) for migration, expanded SY/TY demo setup and technical details.

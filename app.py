@@ -80,6 +80,7 @@ def home():
 def academic(table):
     if table not in CATALOG:abort(404)
     meta=CATALOG[table];fields=meta['fields'];pk=meta['pk']
+    form_error=None;form_values=None
     choices={}
     for f in fields:
         if isinstance(f['choices'],tuple):
@@ -108,12 +109,17 @@ def academic(table):
                     if rid and pk:execute(cn,f'UPDATE {table} SET '+','.join(n+'=%s' for n in names)+f' WHERE {pk}=%s',tuple(values)+ (int(rid),))
                     else:execute(cn,f'INSERT INTO {table} ('+','.join(names)+') VALUES('+','.join(['%s']*len(values))+')',tuple(values))
             flash('Record removed.' if action=='delete' else 'Academic data saved.','success')
-        except (ValueError,mysql.connector.Error) as e:flash(error_message(e),'error')
-        return redirect(url_for('academic',table=table))
+        except (ValueError,mysql.connector.Error) as e:
+            form_error=error_message(e)
+            form_values=request.form
+        else:
+            return redirect(url_for('academic',table=table))
     records=query(f'SELECT * FROM {table}')
     edit=next((r for r in records if str(r.get(pk))==request.args.get('edit')),None) if pk else None
+    if form_values is not None and pk:
+        edit=next((r for r in records if str(r.get(pk))==form_values.get('id')),None)
     labels={k:{str(i):v for i,v in items} for k,items in choices.items()}
-    return render_template('academic.html',title='Academic data',table=table,meta=meta,records=records,choices=choices,labels=labels,edit=edit)
+    return render_template('academic.html',title='Academic data',table=table,meta=meta,records=records,choices=choices,labels=labels,edit=edit,form_error=form_error,form_values=form_values)
 
 @app.route('/generate',methods=['GET','POST'])
 def generate_page():
@@ -169,11 +175,8 @@ def run_action(run_id,action):
                 if not rows(cn,"SELECT run_id FROM timetable_runs WHERE run_id=%s AND status='PUBLISHED'",(run_id,)):raise ValueError('Only a published timetable can be archived.')
                 execute(cn,"UPDATE timetable_runs SET status='ARCHIVED' WHERE run_id=%s",(run_id,))
             else:
-                if not rows(cn,"SELECT run_id FROM timetable_runs WHERE run_id=%s AND status='DRAFT'",(run_id,)):raise ValueError('Only drafts can be deleted.')
-                execute(cn,'DELETE p FROM timetable_periods p JOIN timetable_sessions s USING(session_id) WHERE s.run_id=%s',(run_id,))
-                execute(cn,'DELETE FROM timetable_sessions WHERE run_id=%s',(run_id,))
-                execute(cn,'DELETE FROM timetable_runs WHERE run_id=%s',(run_id,))
-        flash({'publish':'Published. Validation and audit history were saved together.','archive':'Archived. History is retained; resources are available again.','delete':'Draft deleted.'}[action],'success')
+                call(cn,'sp_delete_run',(run_id,session['uid']))
+        flash({'publish':'Published. Validation and audit history were saved together.','archive':'Archived. History is retained; resources are available again.','delete':'Timetable deleted. Academic data is preserved and its resources are available again.'}[action],'success')
         return redirect(url_for('home') if action=='delete' else url_for('timetable',run_id=run_id))
     except (ValueError,mysql.connector.Error) as e:flash(error_message(e),'error');return redirect(url_for('timetable',run_id=run_id))
 

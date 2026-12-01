@@ -21,7 +21,7 @@ def install(cn,name):
     with cn.cursor() as cur:
         cur.execute('CREATE DATABASE `'+name+'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci')
         cur.execute('USE `'+name+'`')
-        for filename in ['01_schema.sql','02_routines.sql','03_catalog_guards.sql','05_warehouse.sql','06_teaching_objects.sql']:
+        for filename in ['01_schema.sql','02_routines.sql','03_catalog_guards.sql','05_warehouse.sql','06_teaching_objects.sql','09_delete_timetable.sql']:
             for sql in statements(ROOT/'sql'/filename):cur.execute(sql)
         cur.execute('UPDATE users SET password_hash=%s WHERE username=%s',(generate_password_hash('CampusDemo!2026'),'admin'))
     cn.commit()

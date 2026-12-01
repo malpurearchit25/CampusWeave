@@ -26,7 +26,7 @@ The application runs on this PC at 127.0.0.1:5050. Its MySQL server listens only
 | FR6 | Keep practicals together | Each session has a session_no and occupies consecutive one-hour teaching periods in one room and day. |
 | FR7 | Spread repeated sessions | At most one session of an offering is placed on a given day. |
 | FR8 | Publish safely | Database validation, status update and audit insertion succeed or roll back together. |
-| FR9 | Preserve history | Published runs can be archived; their entries and source records remain protected. |
+| FR9 | Manage schedule lifecycle | Published runs can be archived or explicitly deleted by an administrator; deletion removes dependent audit/warehouse records and preserves academic catalog data. |
 | FR10 | Explain and export | Weekly grid, selected-division print/PDF, whole-run CSV, workload and room occupancy reports are available. |
 | FR11 | Demonstrate DBMS concepts | Live savepoint/rollback lab, procedure and trigger inventory, and measured EXPLAIN evidence are supplied. |
 
@@ -113,7 +113,7 @@ The publication procedure takes a run ID and actor ID. It locks the singleton sc
 Example: START TRANSACTION; CALL sp_publish_run(1,1); COMMIT; Use an actual draft ID from the dashboard. A failed call must be followed by ROLLBACK in an interactive SQL client. The Python transaction context performs that rollback automatically.
 
 ### Trigger coverage
-trg_session_insert guards session headers against invalid scope/session numbers, insufficient capacity and wrong room type. trg_validate_timetable_entry guards period allocations against unavailable faculty, break periods and same-run resource collisions. trg_entry_immutable prevents update-based bypass. trg_entry_delete protects published and archived entries. trg_run_transition checks permitted lifecycle transitions and revalidates publication. trg_run_audit records status changes automatically.
+trg_session_insert guards session headers against invalid scope/session numbers, insufficient capacity and wrong room type. trg_validate_timetable_entry guards period allocations against unavailable faculty, break periods and same-run resource collisions. trg_entry_immutable prevents update-based bypass. trg_entry_delete protects published and archived entries from direct deletion; the administrator-only sp_delete_run procedure explicitly removes a complete run and its dependent records in one caller-owned transaction. trg_run_transition checks permitted lifecycle transitions and revalidates publication. trg_run_audit records status changes automatically.
 
 Catalog-history triggers reject changes to faculty, subjects, divisions, rooms or assignments used by saved schedules. Availability additions cannot contradict a published schedule; availability edits use remove-and-recreate. Period triggers reject overlapping times. Foreign keys reject deletion of referenced parent rows. Application management writes share the scheduling lock; unrestricted database-admin edits remain outside the supported UI workflow.
 
@@ -196,7 +196,7 @@ Browser review covers desktop and narrow layouts, sign-in, cohort selection, gen
 | Is MySQL PL/SQL? | No. This application uses MySQL stored SQL. The separate Oracle lab uses PL/SQL syntax and must be run on Oracle. |
 
 ## 9. Limitations, future work and references
-This local project supports fixed one-hour periods, one teacher per offering, six teaching days, up to six sessions per offering per week and at most 200 sessions per generated run. It omits calendar-date exceptions, multi-campus travel, student electives, team teaching, multi-role portals and optimization objectives such as minimizing gaps. Saved academic editions intentionally constrain catalog edits to preserve history. A frozen edition is replaced using new academic records, not silently rewritten.
+This local project supports fixed one-hour periods, one teacher per offering, six teaching days, up to six sessions per offering per week and at most 200 sessions per generated run. It omits calendar-date exceptions, multi-campus travel, student electives, team teaching, multi-role portals and optimization objectives such as minimizing gaps. Saved academic editions intentionally constrain catalog edits to preserve history. An administrator can explicitly delete a timetable and its dependent audit/warehouse records to release its catalog references. See TIMETABLE_DELETION.md.
 
 Future work could add date-bounded terms, faculty-specific preference scoring, CP-SAT optimization, dedicated approval roles, schema migrations and scoped reservation locks. These are extensions, not features claimed as complete.
 
